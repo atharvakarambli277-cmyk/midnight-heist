@@ -40,7 +40,7 @@ function score(r){
   for(const k in A){const t=A[k];if(t==='guard'){say(`${nm(k)} stood guard`);continue}
    if(A[t]==='guard'){add(k,-150);add(t,150);say(`${nm(k)} got caught robbing ${nm(t)}!`)}
    else{const n=Object.values(A).filter(v=>v===t).length,loot=Math.round(old[t]*.4/n);add(k,loot+100);add(t,-loot);say(`${nm(k)} robbed ${nm(t)}!`)}}}
- const rank=[...ps].sort((a,b)=>b.score-a.score),top=rank[0],low=rank[4];
+ const rank=[...ps].sort((a,b)=>b.score-a.score),top=rank[0],low=rank[length-1];
  if(r.twist[0]==='double')for(const k in g)g[k]*=2;
  if(r.twist[0]==='underdog'&&g[low.key])g[low.key]*=2;
  if(r.twist[0]==='tax'){add(top.key,-100);add(low.key,100)}
@@ -55,7 +55,7 @@ function act(b){
   const token=crypto.randomUUID();
   r.players[key]={key,name,token,av:AV[KEYS.indexOf(key)],score:old?.score||0,conns:new Set()};r.host=r.host||key;push(r);return{token}}
  const me=P(r).find(p=>p.token===b.token)||bad('Please join again');
- if(b.a==='start'){if(me.key!==r.host||r.phase!=='lobby')bad('Only the host can start');if(P(r).filter(on).length<5)bad('All 5 players must be online');next(r)}
+ if(b.a==='start'){if(me.key!==r.host||r.phase!=='lobby')bad('Only the host can start');if(P(r).filter(on).length<3)bad('All 5 players must be online');next(r)}
  else if(b.a==='next'){if(me.key!==r.host||r.phase==='lobby'||r.phase==='end')bad('Not allowed');advance(r)}
  else if(b.a==='restart'){if(me.key!==r.host)bad('Only the host can restart');clearTimeout(r.timer);P(r).forEach(p=>p.score=0);r.round=-1;r.answers={};r.votes={};phase(r,'lobby',0)}
  else if(b.a==='submit'){const v=String(b.value??'').trim().slice(0,80),store=r.phase==='vote'?r.votes:r.answers;
