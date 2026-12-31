@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Midnight Heist</title>
+<style>
+body{margin:0;background:radial-gradient(circle at top,#2b1b55,#0b0718 70%) fixed;color:#f4efff;font:16px system-ui}
+main{max-width:560px;margin:auto;padding:14px;text-align:center}h1{color:#ffd166;text-shadow:0 0 18px #ff4d8d}
+input,button{font:inherit;padding:12px;margin:5px 0;border-radius:12px;border:1px solid #7b5cd6;background:#1b1235;color:inherit;width:100%;box-sizing:border-box}
+button{background:linear-gradient(90deg,#7b2ff7,#e6397f);border:0;font-weight:700;cursor:pointer;transition:transform .1s}button:active{transform:scale(.96)}
+.card{background:#ffffff12;border-radius:16px;padding:14px;margin:10px 0;animation:in .4s}@keyframes in{from{opacity:0;transform:translateY(16px) scale(.96)}}
+.p{display:flex;justify-content:space-between;padding:5px}#mute{width:auto;position:fixed;right:8px;top:8px}#t{font-size:2rem;color:#ffd166}
+</style>
+<button id="mute">🔊</button><main><h1>The Midnight Heist</h1><div id="t"></div><div id="m"></div><div id="s"></div><p id="e" role="alert"></p></main>
+<script>
+const $=i=>document.getElementById(i),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let room=new URLSearchParams(location.search).get('room'),token=null,S,key='',end=0,mute=false,ac;
+try{token=localStorage.getItem('h'+room)}catch{}
+function beep(f){if(mute||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.3);o.stop(ac.currentTime+.3)}
+onpointerdown=()=>{ac=ac||new AudioContext();ac.resume()};
+$('mute').onclick=()=>{mute=!mute;$('mute').textContent=mute?'🔇':'🔊'};
+async function api(a,x={}){const r=await fetch('/api',{method:'POST',body:JSON.stringify({a,room,token,...x})}).then(r=>r.json()).catch(()=>({error:'Connection problem'}));$('e').textContent=r.error||'';return r}
+const send=v=>api('submit',{value:v,round:S.round,phase:S.phase});
+function home(){
+ if(!room){$('m').innerHTML='<div class="card">5 friends. 6 rounds. Zero trust.</div><button id="c">Create room</button>';$('c').onclick=async()=>{const r=await api('create');if(r.code)location.search='?room='+r.code};return}
+ $('m').innerHTML='<input id="n" placeholder="Your name" maxlength="14"><input id="k" placeholder="Access key, e.g. PLAYER-01"><button id="j">Join the crew</button>';
+ $('j').onclick=async()=>{const r=await api('join',{name:$('n').value,key:$('k').value});if(r.token){token=r.token;try{localStorage.setItem('h'+room,token)}catch{}listen()}}}
+function listen(){
+ const es=new EventSource(`/events?room=${room}&token=${token}`);
+ es.onmessage=m=>{S=JSON.parse(m.data);end=Date.now()+S.left*1000;render()};
+ es.onerror=()=>{$('e').textContent='Reconnecting…';if(es.readyState===2){token=null;key='';home()}};
+ es.onopen=()=>$('e').textContent=''}
+function btn(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;$('m').append(b)}
+function render(){
+ const ps=[...S.players].sort((a,b)=>b.score-a.score);
+ $('s').innerHTML='<div class="card">'+ps.map(p=>`<div class="p"><span>${p.av} ${E(p.name)}${p.key===S.you?' (you)':''} ${p.on?'🟢':'🔴'}${p.ready?' ✅':''}</span><b>${p.score}</b></div>`).join('')+'</div>';
+ const k=[S.phase,S.round,S.done,S.host,S.players.filter(p=>p.on).length===5].join();if(k===key)return;key=k;beep(S.phase==='reveal'?660:440);
+ const m=$('m'),live=S.phase==='input'||S.phase==='vote';
+ m.innerHTML=S.phase==='lobby'?`<div class="card">Room ${S.code}. Share this page’s link, and give each friend one key: PLAYER-01 to 05.</div>`:
+  S.phase==='end'?`<div class="card"><h2>🏆 ${E(ps[0].name)} wins the loot!</h2></div>`:`<div class="card"><h2>${S.round+1}/6 ${S.title}</h2><p>${E(S.twist)}</p><b>${E(S.secret)}</b></div>`;
+ if(S.log.length)m.innerHTML+='<div class="card">'+S.log.map(E).join('<br>')+'</div>';
+ if(S.phase==='lobby'&&S.host)btn('Start the heist',()=>api('start'));
+ if(live&&S.done)m.innerHTML+='<p>Locked in. Waiting for the others…</p>';
+ else if(S.phase==='vote')S.options.forEach(o=>btn((S.type==='forger'?'Accuse '+o.name+': ':'Vote: ')+o.text,()=>send(o.key)));
+ else if(S.phase==='input'){
+  if(S.type==='heist'){btn('🛡️ Guard my loot',()=>send('guard'));S.players.filter(p=>p.key!==S.you).forEach(p=>btn('🗡️ Rob '+p.name,()=>send(p.key)))}
+  else{const i=document.createElement('input');i.maxLength=80;i.placeholder='Your secret answer';if(S.type==='vault')i.inputMode='numeric';m.append(i);btn('Send secretly',()=>send(i.value))}}
+ if(S.host&&S.phase!=='lobby'){if(S.phase!=='end')btn(S.phase==='reveal'?'Next round':'Host: skip timer',()=>api('next'));if(S.phase==='end')btn('Play again',()=>api('restart'))}}
+setInterval(()=>{const l=Math.max(0,Math.ceil((end-Date.now())/1000)),x=S&&(S.phase==='input'||S.phase==='vote')?l:'';if(x!==''&&l<6&&l>0&&$('t').textContent!=l)beep(880);$('t').textContent=x},250);
+if(room&&token)listen();else home();
+</script>
